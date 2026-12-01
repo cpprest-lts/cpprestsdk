@@ -6,7 +6,7 @@ on: push
 
 jobs:
   conan-create:
-    name: ${{ matrix.generator }} ${{ matrix.build_type }} ${{ matrix.patched && 'with #75' || 'without #75' }}
+    name: "${{ matrix.generator }} ${{ matrix.build_type }} ${{ matrix.patched && 'with #75' || 'without #75' }}"
     runs-on: windows-2022
     timeout-minutes: 150
     strategy:
