@@ -41,21 +41,21 @@ namespace client
 {
 SUITE(outside_tests)
 {
-    TEST_FIXTURE(uri_address, outside_cnn_dot_com, "Requires", "network")
+    TEST_FIXTURE(uri_address, content_length_and_chunked_responses, "Requires", "network")
     {
         handle_timeout([] {
-            // http://www.cnn.com redirects users from countries outside of the US to the "http://edition.cnn.com/" drop
-            // location
-            http_client client(U("http://edition.cnn.com"));
+            http_client client(U("http://httpbin.org"));
 
-            // CNN's main page doesn't use chunked transfer encoding.
-            http_response response = client.request(methods::GET).get();
+            // httpbin.org sends /bytes/{n} with a Content-Length.
+            http_response response = client.request(methods::GET, U("bytes/1024")).get();
             VERIFY_ARE_EQUAL(status_codes::OK, response.status_code());
+            VERIFY_IS_TRUE(response.headers().has(header_names::content_length));
             response.content_ready().wait();
 
-            // CNN's other pages do use chunked transfer encoding.
-            response = client.request(methods::GET, U("us")).get();
+            // httpbin.org sends /stream-bytes/{n} with chunked transfer encoding.
+            response = client.request(methods::GET, U("stream-bytes/1024")).get();
             VERIFY_ARE_EQUAL(status_codes::OK, response.status_code());
+            VERIFY_IS_TRUE(response.headers().has(header_names::transfer_encoding));
             response.content_ready().wait();
         });
     }
@@ -173,8 +173,9 @@ SUITE(outside_tests)
     TEST_FIXTURE(uri_address, no_transfer_encoding_content_length, "Requires", "network")
     {
         handle_timeout([] {
-            http_client client(U("http://ws.audioscrobbler.com/2.0/") U(
-                "?method=artist.gettoptracks&artist=cher&api_key=6fcd59047568e89b1615975081258990&format=json"));
+            // httpbin.org sends /stream/{n} as JSON with chunked transfer encoding.
+            // extract_string() below needs a textual Content-Type, such as JSON.
+            http_client client(U("http://httpbin.org/stream/3"));
 
             client.request(methods::GET)
                 .then([](http_response response) {
