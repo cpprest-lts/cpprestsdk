@@ -1,0 +1,64 @@
+# Throwaway: build the Conan Center cpprestsdk/2.10.21+cpprest-lts recipe on Windows,
+# with each CMake generator and build type, with and without the change from
+# cpprest-lts/cpprestsdk#75, to see which cases the OpenSSL check breaks.
+name: openssl-check-repro
+on: push
+
+jobs:
+  conan-create:
+    name: ${{ matrix.generator }} ${{ matrix.build_type }} ${{ matrix.patched && 'with #75' || 'without #75' }}
+    runs-on: windows-2022
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        generator: ['Visual Studio 17 2022', 'Ninja', 'Ninja Multi-Config']
+        build_type: [Debug, Release]
+        patched: [false, true]
+    steps:
+    - uses: actions/checkout@v5
+
+    - name: get the conan center recipe
+      shell: bash
+      run: |
+        git clone --depth 1 --filter=blob:none --sparse https://github.com/conan-io/conan-center-index cci
+        git -C cci sparse-checkout set recipes/cpprestsdk
+        git -C cci log -1 --format='conan-center-index %H'
+
+    - name: add the change from #75 as a recipe patch
+      if: matrix.patched
+      shell: bash
+      run: |
+        cd cci/recipes/cpprestsdk/all
+        cp "$GITHUB_WORKSPACE/.github/repro/0001-openssl-check-compile-only.patch" patches/
+        awk '{print} /^patches:$/ {print "  \"2.10.21+cpprest-lts\":"; print "    - patch_file: \"patches/0001-openssl-check-compile-only.patch\""}' conandata.yml > conandata.new
+        mv conandata.new conandata.yml
+        sed -n '/^patches:/,$p' conandata.yml
+
+    - uses: actions/setup-python@v6
+      with:
+        python-version: '3.12'
+
+    - name: install conan
+      shell: bash
+      run: |
+        pip install conan
+        conan --version
+        conan profile detect
+        cat "$(conan profile path default)"
+
+    - name: conan create
+      shell: bash
+      run: |
+        set +e
+        conan create cci/recipes/cpprestsdk/all --version 2.10.21+cpprest-lts \
+          -s build_type=${{ matrix.build_type }} --build=missing \
+          -c "cpprestsdk/*:tools.cmake.cmaketoolchain:generator=${{ matrix.generator }}" 2>&1 | tee conan.log
+        status=${PIPESTATUS[0]}
+        {
+          echo "### ${{ matrix.generator }} ${{ matrix.build_type }} ${{ matrix.patched && 'with #75' || 'without #75' }}: conan create exit status $status"
+          echo '```'
+          grep -aE 'RUN: cmake -G .*cpprestsdk|cpprestsdk/2.10.21\+cpprest-lts: RUN: cmake -G|_SSL_LEAK_SUPPRESS_AVAILABLE|link interface of target|CONAN_LIB::|cpprestsdk/2.10.21\+cpprest-lts: (Package .* created|Error)' conan.log | cut -c1-300
+          echo '```'
+        } >> "$GITHUB_STEP_SUMMARY"
+        exit $status
