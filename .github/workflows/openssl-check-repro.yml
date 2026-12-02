@@ -1,12 +1,13 @@
 # Throwaway: build the Conan Center cpprestsdk/2.10.21+cpprest-lts recipe on Windows,
-# with each CMake generator and build type, with and without the change from
-# cpprest-lts/cpprestsdk#75, to see which cases the OpenSSL check breaks.
+# with each CMake generator and build type, with the recipe setting
+# CMAKE_TRY_COMPILE_CONFIGURATION to the build type, as suggested in
+# conan-io/conan-center-index#31602, instead of patching the OpenSSL check.
 name: openssl-check-repro
 on: push
 
 jobs:
   conan-create:
-    name: "${{ matrix.generator }} ${{ matrix.build_type }} ${{ matrix.patched && 'with #75' || 'without #75' }}"
+    name: "${{ matrix.generator }} ${{ matrix.build_type }} with CMAKE_TRY_COMPILE_CONFIGURATION"
     runs-on: windows-2022
     timeout-minutes: 150
     strategy:
@@ -14,10 +15,7 @@ jobs:
       matrix:
         generator: ['Visual Studio 17 2022', 'Ninja', 'Ninja Multi-Config']
         build_type: [Debug, Release]
-        patched: [false, true]
     steps:
-    - uses: actions/checkout@v5
-
     - name: get the conan center recipe
       shell: bash
       run: |
@@ -25,15 +23,13 @@ jobs:
         git -C cci sparse-checkout set recipes/cpprestsdk
         git -C cci log -1 --format='conan-center-index %H'
 
-    - name: add the change from #75 as a recipe patch
-      if: matrix.patched
+    - name: set CMAKE_TRY_COMPILE_CONFIGURATION in the recipe
       shell: bash
       run: |
         cd cci/recipes/cpprestsdk/all
-        cp "$GITHUB_WORKSPACE/.github/repro/0001-openssl-check-compile-only.patch" patches/
-        awk '{print} /^patches:$/ {print "  \"2.10.21+cpprest-lts\":"; print "    - patch_file: \"patches/0001-openssl-check-compile-only.patch\""}' conandata.yml > conandata.new
-        mv conandata.new conandata.yml
-        sed -n '/^patches:/,$p' conandata.yml
+        sed -i 's/^\( *\)tc = CMakeToolchain(self)$/&\n\1tc.cache_variables["CMAKE_TRY_COMPILE_CONFIGURATION"] = str(self.settings.build_type)/' conanfile.py
+        grep -n -A1 'tc = CMakeToolchain(self)' conanfile.py
+        grep -q CMAKE_TRY_COMPILE_CONFIGURATION conanfile.py
 
     - uses: actions/setup-python@v6
       with:
@@ -56,9 +52,9 @@ jobs:
           -c "cpprestsdk/*:tools.cmake.cmaketoolchain:generator=${{ matrix.generator }}" 2>&1 | tee conan.log
         status=${PIPESTATUS[0]}
         {
-          echo "### ${{ matrix.generator }} ${{ matrix.build_type }} ${{ matrix.patched && 'with #75' || 'without #75' }}: conan create exit status $status"
+          echo "### ${{ matrix.generator }} ${{ matrix.build_type }} with CMAKE_TRY_COMPILE_CONFIGURATION: conan create exit status $status"
           echo '```'
-          grep -aE 'RUN: cmake -G .*cpprestsdk|cpprestsdk/2.10.21\+cpprest-lts: RUN: cmake -G|_SSL_LEAK_SUPPRESS_AVAILABLE|link interface of target|CONAN_LIB::|cpprestsdk/2.10.21\+cpprest-lts: (Package .* created|Error)' conan.log | cut -c1-300
+          grep -aE 'cpprestsdk/2.10.21\+cpprest-lts: RUN: cmake -G|_SSL_LEAK_SUPPRESS_AVAILABLE|link interface of target|CONAN_LIB::|cpprestsdk/2.10.21\+cpprest-lts: (Package .* created|Error)' conan.log | cut -c1-300
           echo '```'
         } >> "$GITHUB_STEP_SUMMARY"
-        exit $status
+        exit "$status"
