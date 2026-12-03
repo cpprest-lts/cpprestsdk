@@ -124,10 +124,13 @@ elseif(UNIX) # This includes OSX
 elseif(WIN32)
   add_definitions(-DUNICODE -D_UNICODE -DWIN32 -D_SCL_SECURE_NO_WARNINGS)
   if(CMAKE_SYSTEM_NAME STREQUAL "WindowsStore")
-    add_definitions(-D_WIN32_WINNT=0x0A00)
+    set(CPPREST_WIN32_WINNT 0x0A00 CACHE STRING "_WIN32_WINNT for building cpprestsdk.")
   else()
-    add_definitions(-D_WIN32_WINNT=0x0600)
+    # Boost.Asio 1.91.0 and later selects a different mutex below and above 0x0601, so code that uses Boost.Asio
+    # can't be mixed with cpprestsdk in one process unless it is built with a value on the same side of 0x0601
+    set(CPPREST_WIN32_WINNT 0x0601 CACHE STRING "_WIN32_WINNT for building cpprestsdk.")
   endif()
+  add_definitions(-D_WIN32_WINNT=${CPPREST_WIN32_WINNT})
 
   if(NOT BUILD_SHARED_LIBS)
     # This causes cmake to not link the test libraries separately, but instead hold onto their object files.
