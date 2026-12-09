@@ -175,7 +175,7 @@ public:
             fn(wsmsg);
         });
 
-        m_srv.init_asio();
+        m_srv.init_asio(&m_io_context);
         m_srv.start_perpetual();
 
         m_srv.set_reuse_addr(true);
@@ -194,7 +194,11 @@ public:
     ~_test_websocket_server()
     {
         close("destructor");
-        m_srv.stop_listening();
+        // The acceptor is not thread-safe, so close it on the thread that runs the accept loop
+        websocketpp::lib::asio::post(m_io_context, [this] {
+            websocketpp::lib::error_code ec;
+            m_srv.stop_listening(ec);
+        });
         m_srv.stop_perpetual();
         _ASSERTE(m_thread.joinable());
         m_thread.join();
@@ -214,6 +218,9 @@ private:
 
     std::thread m_thread;
 
+    // websocketpp 0.8.2 has get_io_service() and later versions have get_io_context(), so the server
+    // uses this io_context, which must outlive it
+    websocketpp::lib::asio::io_context m_io_context;
     server m_srv;
     websocketpp::connection_hdl m_con;
     // Once the WebSocket object has been initialized,
