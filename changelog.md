@@ -1,3 +1,24 @@
+cpprestsdk (2.10.22+cpprest-lts)
+--------------------------------
+
+Bug fixes:
+* cpprest-lts/cpprestsdk#78 Build with _WIN32_WINNT=0x0A00 by default on Windows, and add the
+  CPPREST_WIN32_WINNT cache variable, so that code built with Boost 1.91.0 and later agrees with cpprestsdk
+  about the layout of Boost.Asio objects (see cpprest-lts/cpprestsdk#80)
+
+Build:
+* cpprest-lts/cpprestsdk#75 Compile the OpenSSL leak suppression check without linking, so that configuring
+  works with Conan's OpenSSL targets with a multi-config generator, or with MSVC in a Debug build (fixes
+  cpprest-lts/cpprestsdk#74)
+
+Tests, CI and documentation:
+* cpprest-lts/cpprestsdk#76 Use httpbin.org in the chunked transfer encoding network tests, because the
+  Last.fm API now returns 403, and the CNN pages are no longer chunked
+* cpprest-lts/cpprestsdk#79 Stop the test WebSocket server listening on its own thread, which fixes an
+  occasional crash in the WebSocket client tests
+
+-- cpprest-lts, THU, 10 Dec 2026
+
 cpprestsdk (2.10.21+cpprest-lts)
 --------------------------------
 
