@@ -123,11 +123,11 @@ if(ANDROID)
 elseif(UNIX) # This includes OSX
 elseif(WIN32)
   add_definitions(-DUNICODE -D_UNICODE -DWIN32 -D_SCL_SECURE_NO_WARNINGS)
-  if(CMAKE_SYSTEM_NAME STREQUAL "WindowsStore")
-    add_definitions(-D_WIN32_WINNT=0x0A00)
-  else()
-    add_definitions(-D_WIN32_WINNT=0x0600)
-  endif()
+  # Boost.Asio 1.91.0 and later changes the layout of some objects at 0x0601, and in C++20 at 0x0602, so code that
+  # uses Boost.Asio can't be mixed with cpprestsdk in one process unless it is built with a compatible value;
+  # 0x0A00 is the Windows SDK default
+  set(CPPREST_WIN32_WINNT 0x0A00 CACHE STRING "_WIN32_WINNT for building cpprestsdk.")
+  add_definitions(-D_WIN32_WINNT=${CPPREST_WIN32_WINNT})
 
   if(NOT BUILD_SHARED_LIBS)
     # This causes cmake to not link the test libraries separately, but instead hold onto their object files.
