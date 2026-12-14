@@ -427,9 +427,7 @@ SUITE(listener_construction_tests)
 
 #if !defined(_WIN32) && !defined(__cplusplus_winrt) || defined(CPPREST_FORCE_HTTP_LISTENER_ASIO)
 
-    TEST_FIXTURE(uri_address, create_https_listener_get, "Ignore", "github 209")
-    {
-        const char* self_signed_cert = R"(
+    static const char* self_signed_cert = R"(
 -----BEGIN CERTIFICATE-----
 MIIDlzCCAn+gAwIBAgIJAP9ZV+1X94UjMA0GCSqGSIb3DQEBBQUAMGIxCzAJBgNV
 BAYTAkNOMQswCQYDVQQIDAJTSDELMAkGA1UEBwwCU0gxEjAQBgNVBAoMCU1JQ1JP
@@ -452,8 +450,9 @@ fd9T4hpCUd8MK2XG4RqJAzh6x/6v0fc6mRHBS5+qTWYSDGFwITrU1pP2L9qFegpm
 aNAom7bdENU8uivd+vrLnG2fKvFSssjVfaXpFLKAICfTJY9A3/CWnZ1AcbE5El7A
 adctopihoUrlAb0=
 -----END CERTIFICATE-----
-        )";
-        const char* private_key = R"(
+    )";
+
+    static const char* private_key = R"(
 -----BEGIN PRIVATE KEY-----
 MIIEvwIBADANBgkqhkiG9w0BAQEFAASCBKkwggSlAgEAAoIBAQCy7+wAD2vuMGKW
 vt7anPRyB4YfJL/zKVdg5vqChtu4h8zroDDQD6i8zAGlgsw0csNuyPoz0t6cwALu
@@ -482,8 +481,10 @@ h43j3KBb3evlz6vaqgz0BArahYAz2UkkOYDSOPs4K6aOxxXjO0BjqQqCx/tCPcU5
 AvLsTlswO+wDLXM1DoKxzFBZL5o8927niqW+vZpzyGc1uPmC1MG7+MDKdZsR+e+9
 XzJTD4slrGSJrcpLt/g/Jqqdjg==
 -----END PRIVATE KEY-----
-        )";
+    )";
 
+    TEST_FIXTURE(uri_address, create_https_listener_get, "Ignore", "github 209")
+    {
         auto body = utility::string_t {U("body content")};
         http_headers all_headers;
         all_headers.add(U("Accept"), U("text/plain"));
@@ -566,6 +567,37 @@ XzJTD4slrGSJrcpLt/g/Jqqdjg==
         http_asserts::assert_response_equals(client.request(msg).get(), status_codes::OK);
 
         listener.close().wait();
+    }
+
+    TEST_FIXTURE(uri_address, https_listener_after_first_listener_destroyed)
+    {
+        boost::asio::const_buffer cert(self_signed_cert, std::strlen(self_signed_cert));
+        boost::asio::const_buffer key(private_key, std::strlen(private_key));
+
+        http_listener_config server_config;
+        server_config.set_ssl_context_callback([&](boost::asio::ssl::context& ctx) {
+            ctx.set_options(boost::asio::ssl::context::default_workarounds);
+            ctx.use_certificate_chain(cert);
+            ctx.use_private_key(key, boost::asio::ssl::context::pem);
+        });
+
+        // The first listener to open a port creates the acceptor for that port.
+        // Destroy it while the second listener keeps the port open.
+        std::unique_ptr<http_listener> first(
+            new http_listener(web::uri_builder(m_secure_uri).append_path(U("first")).to_uri(), server_config));
+        http_listener second(web::uri_builder(m_secure_uri).append_path(U("second")).to_uri(), server_config);
+        second.support(methods::GET, [](http_request request) { request.reply(status_codes::OK); });
+        first->open().wait();
+        second.open().wait();
+        first->close().wait();
+        first.reset();
+
+        client::http_client_config client_config;
+        client_config.set_validate_certificates(false);
+        client::http_client client(m_secure_uri, client_config);
+        http_asserts::assert_response_equals(client.request(methods::GET, U("/second")).get(), status_codes::OK);
+
+        second.close().wait();
     }
 #endif
 }
