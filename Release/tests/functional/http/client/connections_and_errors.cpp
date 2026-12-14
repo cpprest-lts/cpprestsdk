@@ -16,8 +16,19 @@
 #include "cpprest/http_listener.h"
 #endif
 
+#include <atomic>
 #include <chrono>
 #include <thread>
+#include <vector>
+
+#ifdef _WIN32
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#pragma comment(lib, "ws2_32.lib")
+#else
+#include <netdb.h>
+#include <sys/socket.h>
+#endif
 
 using namespace web;
 using namespace utility;
@@ -81,6 +92,42 @@ static void pending_requests_after_client_impl(const uri& address)
     }
     for (auto&& req : completed_requests)
         req.get();
+}
+
+// Returns the numeric addresses of a host name, in the order that the client tries them
+static std::vector<std::string> resolve_numeric(const std::string& host)
+{
+#ifdef _WIN32
+    WSADATA wsa_data;
+    VERIFY_ARE_EQUAL(0, WSAStartup(MAKEWORD(2, 2), &wsa_data));
+#endif
+    addrinfo hints = {};
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_STREAM;
+    addrinfo* addresses = nullptr;
+    std::vector<std::string> result;
+    if (getaddrinfo(host.c_str(), nullptr, &hints, &addresses) == 0)
+    {
+        for (auto address = addresses; address != nullptr; address = address->ai_next)
+        {
+            char numeric[NI_MAXHOST];
+            if (getnameinfo(address->ai_addr,
+                            static_cast<socklen_t>(address->ai_addrlen),
+                            numeric,
+                            sizeof(numeric),
+                            nullptr,
+                            0,
+                            NI_NUMERICHOST) == 0)
+            {
+                result.push_back(numeric);
+            }
+        }
+        freeaddrinfo(addresses);
+    }
+#ifdef _WIN32
+    WSACleanup();
+#endif
+    return result;
 }
 
 SUITE(connections_and_errors)
@@ -403,6 +450,52 @@ SUITE(connections_and_errors)
 #if !defined(_WIN32)
         tests::common::utilities::os_utilities::sleep(1000);
 #endif
+
+        listener.close().wait();
+    }
+
+    TEST_FIXTURE(uri_address, shared_client_next_address, "Requires", "localhost_two_addresses")
+    {
+        // The listener opens the last address of localhost, so every new connection fails on the first address and
+        // connects to the next one, while other requests on the same client return their connections to the pool.
+        // The Asio listener cannot open an IPv6 address literal, so the last address must be IPv4, as it is where
+        // localhost resolves to ::1 and then 127.0.0.1.
+        const auto addresses = resolve_numeric(utility::conversions::to_utf8string(m_uri.host()));
+        if (addresses.size() < 2 || addresses.back().find(':') != std::string::npos)
+        {
+            VERIFY_IS_TRUE(false, "localhost must resolve to more than one address, the last of them IPv4");
+            return;
+        }
+
+        web::http::experimental::listener::http_listener listener(
+            web::uri_builder(m_uri).set_host(utility::conversions::to_string_t(addresses.back())).to_uri());
+        listener.support(methods::GET, [](http_request request) { request.reply(status_codes::OK); });
+        listener.open().wait();
+
+        http_client client(m_uri);
+        std::atomic<int> failed(0);
+        std::vector<std::thread> threads;
+        for (int i = 0; i < 16; ++i)
+        {
+            threads.emplace_back([&] {
+                for (int j = 0; j < 50; ++j)
+                {
+                    try
+                    {
+                        client.request(methods::GET).get().content_ready().wait();
+                    }
+                    catch (const http_exception&)
+                    {
+                        ++failed;
+                    }
+                }
+            });
+        }
+        for (auto& thread : threads)
+        {
+            thread.join();
+        }
+        VERIFY_ARE_EQUAL(0, failed.load());
 
         listener.close().wait();
     }
