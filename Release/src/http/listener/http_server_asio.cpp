@@ -162,11 +162,10 @@ public:
     {
         m_all_connections_complete.set();
 
-        std::istringstream hostport_in(hostport);
-        hostport_in.imbue(std::locale::classic());
-
-        std::getline(hostport_in, m_host, ':');
-        std::getline(hostport_in, m_port);
+        // An IPv6 address contains colons, so the port follows the last one
+        const auto colon = hostport.rfind(':');
+        m_host = web::http::details::host_without_brackets(hostport.substr(0, colon));
+        m_port = hostport.substr(colon + 1);
     }
 
     ~hostport_listener() { stop(); }

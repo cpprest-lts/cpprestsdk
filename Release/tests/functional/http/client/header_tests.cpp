@@ -435,7 +435,9 @@ SUITE(outside_tests)
 
     TEST(host_without_port)
     {
-        using web::http::details::host_without_port;
+        const auto host_without_port = [](const utility::string_t& host) {
+            return web::http::details::host_without_port(host);
+        };
         VERIFY_ARE_EQUAL(U("example.com"), host_without_port(U("example.com")));
         VERIFY_ARE_EQUAL(U("example.com"), host_without_port(U("example.com:8443")));
         VERIFY_ARE_EQUAL(U("example.com"), host_without_port(U("example.com:")));

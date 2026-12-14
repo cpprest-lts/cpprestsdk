@@ -561,7 +561,7 @@ public:
             auto proxy = m_context->m_http_client->client_config().proxy();
             auto proxy_uri = proxy.address();
 
-            utility::string_t proxy_host = proxy_uri.host();
+            utility::string_t proxy_host = web::http::details::host_without_brackets(proxy_uri.host());
             int proxy_port = proxy_uri.port() == -1 ? 8080 : proxy_uri.port();
 
             const auto& base_uri = m_context->m_http_client->base_uri();
@@ -875,7 +875,8 @@ public:
                 // call to resolve first, leading eventually to request write.
 
                 // For normal http proxies, we want to connect directly to the proxy server. It will relay our request.
-                auto tcp_host = proxy_type == http_proxy_type::http ? proxy_host : host;
+                auto tcp_host =
+                    web::http::details::host_without_brackets(proxy_type == http_proxy_type::http ? proxy_host : host);
                 auto tcp_port = proxy_type == http_proxy_type::http ? proxy_port : port;
 
                 ctx->m_resolver.async_resolve(tcp_host, to_string(tcp_port),

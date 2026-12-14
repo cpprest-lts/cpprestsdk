@@ -98,14 +98,26 @@ bool validate_headers(const http_headers& headers);
 bool validate_field_value(const utility::string_t& value);
 
 // Removes the port, if any, from a Host header value, keeping the brackets around an IPv6 address as uri::host() does
-inline utility::string_t host_without_port(const utility::string_t& host)
+template<class Char>
+std::basic_string<Char> host_without_port(const std::basic_string<Char>& host)
 {
-    if (!host.empty() && host[0] == _XPLATSTR('['))
+    if (!host.empty() && host[0] == Char('['))
     {
-        const auto end = host.find(_XPLATSTR(']'));
-        return end != utility::string_t::npos ? host.substr(0, end + 1) : host;
+        const auto end = host.find(Char(']'));
+        return end != std::basic_string<Char>::npos ? host.substr(0, end + 1) : host;
     }
-    return host.substr(0, host.find(_XPLATSTR(':')));
+    return host.substr(0, host.find(Char(':')));
+}
+
+// Removes the brackets around an IPv6 address, which uri::host() keeps but a resolver does not accept
+template<class Char>
+std::basic_string<Char> host_without_brackets(const std::basic_string<Char>& host)
+{
+    if (host.size() > 1 && host.front() == Char('[') && host.back() == Char(']'))
+    {
+        return host.substr(1, host.size() - 2);
+    }
+    return host;
 }
 
 } // namespace details

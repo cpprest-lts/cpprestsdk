@@ -213,6 +213,19 @@ SUITE(listener_construction_tests)
         listener.close().wait();
     }
 
+    TEST_FIXTURE(uri_address, create_listener_ipv6_address)
+    {
+        const auto uri = web::uri_builder(m_uri).set_host(U("[::1]")).to_uri();
+        http_listener listener(uri);
+        listener.support(methods::GET, [](http_request request) { request.reply(status_codes::OK); });
+        listener.open().wait();
+
+        client::http_client client(uri);
+        http_asserts::assert_response_equals(client.request(methods::GET).get(), status_codes::OK);
+
+        listener.close().wait();
+    }
+
     TEST_FIXTURE(uri_address, create_listener_get_put)
     {
         http_listener listener(m_uri);
