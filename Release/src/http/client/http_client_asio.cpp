@@ -248,6 +248,9 @@ public:
             std::lock_guard<std::mutex> lock(m_socket_lock);
             if (!m_closed)
             {
+                // A failed connect leaves the socket open, and an open socket cannot connect to the next endpoint.
+                boost::system::error_code error;
+                m_socket.close(error);
                 m_socket.async_connect(begin, handler);
                 return;
             }
@@ -627,18 +630,6 @@ public:
             else
             {
                 m_context->m_timer.reset();
-                //// Replace the connection. This causes old connection object to go out of scope.
-                auto client = std::static_pointer_cast<asio_client>(m_context->m_http_client);
-                try
-                {
-                    m_context->m_connection = client->obtain_connection(m_context->m_request);
-                }
-                catch (...)
-                {
-                    m_context->report_exception(std::current_exception());
-                    return;
-                }
-
                 auto endpoint = *endpoints;
                 m_context->m_connection->async_connect(endpoint,
                                                        boost::bind(&ssl_proxy_tunnel::handle_tcp_connect,
@@ -1022,18 +1013,6 @@ private:
         }
         else
         {
-            // Replace the connection. This causes old connection object to go out of scope.
-            auto client = std::static_pointer_cast<asio_client>(m_http_client);
-            try
-            {
-                m_connection = client->obtain_connection(m_request);
-            }
-            catch (...)
-            {
-                request_context::report_exception(std::current_exception());
-                return;
-            }
-
             auto endpoint = *endpoints;
             m_connection->async_connect(
                 endpoint,
