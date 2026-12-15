@@ -528,12 +528,37 @@ void hostport_listener::start()
     // resolve the endpoint address
     auto& service = crossplat::threadpool::shared_instance().service();
     tcp::resolver resolver(service);
-    // #446: boost resolver does not recognize "+" as a host wildchar
-
-    tcp::endpoint endpoint = (("+" == m_host) ? *(resolver.resolve("", m_port).begin()) : *(resolver.resolve(m_host, m_port).begin()));
 
     m_acceptor.reset(new tcp::acceptor(service));
-    m_acceptor->open(endpoint.protocol());
+    tcp::endpoint endpoint;
+    // The http.sys wildcards "+" and "*" differ only in their priority over listeners for a specific host on the
+    // same port, which cannot open alongside a wildcard listener here, so both accept connections to any address.
+    // A dual-stack IPv6 socket accepts IPv4 connections too, where the host supports one.
+    if ("+" == m_host || "*" == m_host)
+    {
+        const auto port = static_cast<unsigned short>(std::stoi(m_port));
+        boost::system::error_code ec;
+        m_acceptor->open(tcp::v6(), ec);
+        if (!ec)
+        {
+            m_acceptor->set_option(v6_only(false), ec);
+        }
+        if (!ec)
+        {
+            endpoint = tcp::endpoint(tcp::v6(), port);
+        }
+        else
+        {
+            m_acceptor->close(ec);
+            m_acceptor->open(tcp::v4());
+            endpoint = tcp::endpoint(tcp::v4(), port);
+        }
+    }
+    else
+    {
+        endpoint = *(resolver.resolve(m_host, m_port).begin());
+        m_acceptor->open(endpoint.protocol());
+    }
     m_acceptor->set_option(socket_base::reuse_address(true));
     m_acceptor->bind(endpoint);
     m_acceptor->listen(0 != m_backlog ? m_backlog : socket_base::max_listen_connections);

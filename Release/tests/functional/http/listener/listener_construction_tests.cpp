@@ -238,6 +238,38 @@ SUITE(listener_construction_tests)
         listener.close().wait();
     }
 
+#if !defined(_WIN32) || defined(CPPREST_FORCE_HTTP_LISTENER_ASIO)
+    TEST_FIXTURE(uri_address, create_listener_wildcard_host)
+    {
+        for (const auto host : {U("+"), U("*")})
+        {
+            http_listener listener(web::uri_builder(m_uri).set_host(host).to_uri());
+            listener.support(methods::GET, [](http_request request) { request.reply(status_codes::OK); });
+            listener.open().wait();
+
+            client::http_client client(web::uri_builder(m_uri).set_host(U("127.0.0.1")).to_uri());
+            http_asserts::assert_response_equals(client.request(methods::GET).get(), status_codes::OK);
+
+            listener.close().wait();
+        }
+    }
+
+    TEST_FIXTURE(uri_address, create_listener_wildcard_host_ipv6, "Requires", "ipv6")
+    {
+        for (const auto host : {U("+"), U("*")})
+        {
+            http_listener listener(web::uri_builder(m_uri).set_host(host).to_uri());
+            listener.support(methods::GET, [](http_request request) { request.reply(status_codes::OK); });
+            listener.open().wait();
+
+            client::http_client client(web::uri_builder(m_uri).set_host(U("[::1]")).to_uri());
+            http_asserts::assert_response_equals(client.request(methods::GET).get(), status_codes::OK);
+
+            listener.close().wait();
+        }
+    }
+#endif
+
     TEST_FIXTURE(uri_address, create_listener_get_put)
     {
         http_listener listener(m_uri);
