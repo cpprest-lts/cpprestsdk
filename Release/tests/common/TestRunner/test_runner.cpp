@@ -307,11 +307,13 @@ static bool matched_properties(const UnitTest::TestProperties& test_props)
     if (g_properties.size() == 0) return true;
 
     // All the properties specified at the cmd line act as a 'filter'.
+    // A test case property can have multiple values, a semi colon separated list, and the filter matches any of them.
     for (auto iter = g_properties.begin(); iter != g_properties.end(); ++iter)
     {
         auto name = iter->first;
         auto value = iter->second;
-        if (test_props.Has(name) && (value == "*" || test_props[name] == value))
+        if (test_props.Has(name) &&
+            (value == "*" || (";" + test_props[name] + ";").find(";" + value + ";") != std::string::npos))
         {
             return true;
         }
