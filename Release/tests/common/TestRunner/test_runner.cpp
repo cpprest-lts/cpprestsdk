@@ -68,7 +68,7 @@ static void print_help()
     std::cout << "Can also specify general global settings with the following:" << std::endl;
     std::cout << "    /global_key:global_value OR /global_key" << std::endl << std::endl;
 
-    std::cout << "Exit codes:" << std::endl;
+    std::cout << "Exit codes when running test cases:" << std::endl;
     std::cout << "    " << exit_success << "  All the test cases that were run passed." << std::endl;
     std::cout << "    " << exit_tests_failed << "  One or more test cases failed." << std::endl;
     std::cout << "    " << exit_load_error << "  The test binaries could not be listed or loaded." << std::endl;
