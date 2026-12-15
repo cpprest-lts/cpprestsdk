@@ -257,12 +257,6 @@ static bool parse_command_line(int argc, char** argv)
                 UnitTest::GlobalSettings::Add(arg.substr(1), std::string{});
             }
         }
-        else if (arg.find("/debug") == 0)
-        {
-            printf("Attach debugger now...\n");
-            int temp;
-            std::cin >> temp;
-        }
         else
         {
             g_test_binaries.push_back(arg);
