@@ -190,11 +190,23 @@ public:
     }
 
     // A failed connect leaves the socket open, and an open socket cannot connect to the next endpoint.
-    void reset_socket()
+    // The native handle options callback can open the socket and set options again, as for the first endpoint.
+    void reset_socket(const http_client_config& config)
     {
         std::lock_guard<std::mutex> lock(m_socket_lock);
         boost::system::error_code error;
         m_socket.close(error);
+        if (!m_closed)
+        {
+            if (m_ssl_stream)
+            {
+                config.invoke_nativehandle_options(m_ssl_stream.get());
+            }
+            else
+            {
+                config.invoke_nativehandle_options(&m_socket);
+            }
+        }
     }
 
     boost::system::error_code cancel()
@@ -635,7 +647,16 @@ public:
             else
             {
                 m_context->m_timer.reset();
-                m_context->m_connection->reset_socket();
+                try
+                {
+                    m_context->m_connection->reset_socket(m_context->m_http_client->client_config());
+                }
+                catch (...)
+                {
+                    m_context->report_exception(std::current_exception());
+                    return;
+                }
+
                 auto endpoint = *endpoints;
                 m_context->m_connection->async_connect(endpoint,
                                                        boost::bind(&ssl_proxy_tunnel::handle_tcp_connect,
@@ -1019,7 +1040,16 @@ private:
         }
         else
         {
-            m_connection->reset_socket();
+            try
+            {
+                m_connection->reset_socket(m_http_client->client_config());
+            }
+            catch (...)
+            {
+                report_exception(std::current_exception());
+                return;
+            }
+
             auto endpoint = *endpoints;
             m_connection->async_connect(
                 endpoint,

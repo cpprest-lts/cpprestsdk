@@ -732,6 +732,45 @@ SUITE(authentication_tests)
         VERIFY_ARE_EQUAL(0, option_lost.load());
     }
 
+    TEST_FIXTURE(uri_address, set_user_options_asio_http_next_address, "Requires", "localhost_two_addresses")
+    {
+        // The callback opens an IPv4 socket, which cannot connect to ::1, the first address of localhost, so the
+        // client connects to 127.0.0.1, the next address. The callback is called again for the socket used for each
+        // address.
+        test_http_server::scoped_server scoped(web::uri_builder(m_uri).set_host(U("127.0.0.1")).to_uri());
+
+        std::atomic<int> option_set(0);
+        std::atomic<int> option_kept(0);
+        std::atomic<int> option_lost(0);
+        http_client_config config;
+        config.set_nativehandle_options([&](native_handle handle) {
+            boost::asio::ip::tcp::socket* socket = static_cast<boost::asio::ip::tcp::socket*>(handle);
+            if (!socket->is_open())
+            {
+                socket->open(boost::asio::ip::tcp::v4());
+                socket->set_option(boost::asio::socket_base::keep_alive(true));
+                ++option_set;
+            }
+            else
+            {
+                boost::asio::socket_base::keep_alive option;
+                socket->get_option(option);
+                ++(option.value() ? option_kept : option_lost);
+            }
+        });
+        http_client client(m_uri, config);
+        for (int i = 0; i < 10; ++i)
+        {
+            scoped.server()->next_request().then([](test_request* p_request) { p_request->reply(status_codes::OK); });
+            auto response = client.request(methods::GET).get();
+            VERIFY_ARE_EQUAL(200, response.status_code());
+            response.content_ready().wait();
+        }
+        VERIFY_IS_TRUE(option_set > 1, "localhost must resolve to ::1 and then 127.0.0.1");
+        VERIFY_IS_TRUE(option_kept > 0);
+        VERIFY_ARE_EQUAL(0, option_lost.load());
+    }
+
     // apis.live.net now returns 400 Bad Request instead of 401 Unauthorized
     TEST_FIXTURE(uri_address, set_user_options_asio_https, "Ignore", "apis.live.net")
     {
