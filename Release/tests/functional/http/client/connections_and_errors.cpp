@@ -482,7 +482,12 @@ SUITE(connections_and_errors)
                 {
                     try
                     {
-                        client.request(methods::GET).get().content_ready().wait();
+                        const auto response = client.request(methods::GET).get();
+                        response.content_ready().wait();
+                        if (response.status_code() != status_codes::OK)
+                        {
+                            ++failed;
+                        }
                     }
                     catch (const http_exception&)
                     {
