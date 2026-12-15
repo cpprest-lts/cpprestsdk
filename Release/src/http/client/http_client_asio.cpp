@@ -189,6 +189,14 @@ public:
         m_socket.close(error);
     }
 
+    // A failed connect leaves the socket open, and an open socket cannot connect to the next endpoint.
+    void reset_socket()
+    {
+        std::lock_guard<std::mutex> lock(m_socket_lock);
+        boost::system::error_code error;
+        m_socket.close(error);
+    }
+
     boost::system::error_code cancel()
     {
         std::lock_guard<std::mutex> lock(m_socket_lock);
@@ -248,9 +256,6 @@ public:
             std::lock_guard<std::mutex> lock(m_socket_lock);
             if (!m_closed)
             {
-                // A failed connect leaves the socket open, and an open socket cannot connect to the next endpoint.
-                boost::system::error_code error;
-                m_socket.close(error);
                 m_socket.async_connect(begin, handler);
                 return;
             }
@@ -630,6 +635,7 @@ public:
             else
             {
                 m_context->m_timer.reset();
+                m_context->m_connection->reset_socket();
                 auto endpoint = *endpoints;
                 m_context->m_connection->async_connect(endpoint,
                                                        boost::bind(&ssl_proxy_tunnel::handle_tcp_connect,
@@ -1013,6 +1019,7 @@ private:
         }
         else
         {
+            m_connection->reset_socket();
             auto endpoint = *endpoints;
             m_connection->async_connect(
                 endpoint,
