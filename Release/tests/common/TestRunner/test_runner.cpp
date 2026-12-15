@@ -31,6 +31,14 @@
 #include "../UnitTestpp/src/TimeHelpers.h"
 #include "test_module_loader.h"
 
+enum exit_code
+{
+    exit_success = 0,
+    exit_tests_failed = 1,
+    exit_load_error = 2,
+    exit_no_tests = 5
+};
+
 static void print_help()
 {
     std::cout
@@ -59,6 +67,14 @@ static void print_help()
     std::cout << std::endl;
     std::cout << "Can also specify general global settings with the following:" << std::endl;
     std::cout << "    /global_key:global_value OR /global_key" << std::endl << std::endl;
+
+    std::cout << "Exit codes:" << std::endl;
+    std::cout << "    " << exit_success << "  All the test cases that were run passed." << std::endl;
+    std::cout << "    " << exit_tests_failed << "  One or more test cases failed." << std::endl;
+    std::cout << "    " << exit_load_error << "  The test binaries could not be listed or loaded." << std::endl;
+    std::cout << "    " << exit_no_tests << "  No test cases were run, because no test binary or test case matched."
+              << std::endl
+              << std::endl;
 }
 
 static std::string to_lower(const std::string& str)
@@ -88,7 +104,7 @@ static std::vector<std::string> get_files_in_directory()
     else
     {
         std::cout << "Could not determine execution directory" << std::endl;
-        exit(-1);
+        exit(exit_load_error);
     }
 
     exe_directory.append("*");
@@ -200,7 +216,7 @@ static std::multimap<std::string, std::string> g_properties;
 static std::vector<std::string> g_test_binaries;
 static int g_individual_test_timeout = 60000 * 3;
 
-static int parse_command_line(int argc, char** argv)
+static bool parse_command_line(int argc, char** argv)
 {
     for (int i = 1; i < argc; ++i)
     {
@@ -210,7 +226,7 @@ static int parse_command_line(int argc, char** argv)
         if (arg.compare("/?") == 0)
         {
             print_help();
-            return -1;
+            return false;
         }
         else if (arg.find("/") == 0)
         {
@@ -253,7 +269,7 @@ static int parse_command_line(int argc, char** argv)
         }
     }
 
-    return 0;
+    return true;
 }
 
 static bool matched_properties(const UnitTest::TestProperties& test_props)
@@ -435,7 +451,7 @@ testlist_t load_all_tests(test_module_loader& module_loader)
                     std::cout << "Error loading " << binary << ": " << error_code << std::endl;
                     ChangeConsoleTextColorToGrey();
 
-                    std::exit(error_code);
+                    std::exit(exit_load_error);
                 }
                 else
                 {
@@ -537,9 +553,10 @@ int main(int argc, char* argv[])
     } local;
 #endif
 
-    if (parse_command_line(argc, argv) != 0)
+    // When the command line arguments include '/?', parse_command_line prints the help and returns false
+    if (!parse_command_line(argc, argv))
     {
-        return -1;
+        return exit_success;
     }
 
     if (g_test_binaries.empty())
@@ -585,7 +602,7 @@ int main(int argc, char* argv[])
     if (listOption)
     {
         list_test_options(testlists);
-        return 0;
+        return exit_success;
     }
 
     // Run test cases
@@ -639,5 +656,9 @@ int main(int argc, char* argv[])
     }
 #endif
 
-    return failedTestCount;
+    if (totalTestCount == 0)
+    {
+        return exit_no_tests;
+    }
+    return failedTestCount == 0 ? exit_success : exit_tests_failed;
 }
