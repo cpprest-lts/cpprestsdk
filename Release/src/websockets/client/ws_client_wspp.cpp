@@ -17,6 +17,7 @@
 
 #if !defined(CPPREST_EXCLUDE_WEBSOCKETS)
 
+#include "../../http/common/internal_http_helpers.h"
 #include "../../http/common/x509_cert_utilities.h"
 #include "pplx/threadpool.h"
 #include "ws_client_impl.h"
@@ -210,6 +211,9 @@ public:
                 m_openssl_failed = false;
 #endif
                 sslContext->set_verify_callback([this](bool preverified, boost::asio::ssl::verify_context& verifyCtx) {
+                    // Certificate verification matches an IPv6 address against the certificate only without brackets
+                    const auto host =
+                        web::http::details::host_without_brackets(utility::conversions::to_utf8string(m_uri.host()));
 #ifdef CPPREST_PLATFORM_ASIO_CERT_VERIFICATION_AVAILABLE
                     // Attempt to use platform certificate validation when it is available:
                     // If OpenSSL fails we will doing verification at the end using the whole certificate chain,
@@ -221,14 +225,13 @@ public:
                     }
                     if (m_openssl_failed)
                     {
-                        return http::client::details::verify_cert_chain_platform_specific(
-                            verifyCtx, utility::conversions::to_utf8string(m_uri.host()));
+                        return http::client::details::verify_cert_chain_platform_specific(verifyCtx, host);
                     }
 #endif
 #if BOOST_VERSION >= 107300
-                    boost::asio::ssl::host_name_verification rfc2818(utility::conversions::to_utf8string(m_uri.host()));
+                    boost::asio::ssl::host_name_verification rfc2818(host);
 #else
-                    boost::asio::ssl::rfc2818_verification rfc2818(utility::conversions::to_utf8string(m_uri.host()));
+                    boost::asio::ssl::rfc2818_verification rfc2818(host);
 #endif
                     return rfc2818(preverified, verifyCtx);
                 });
@@ -262,8 +265,15 @@ public:
                     }
                     else
                     {
+                        // SNI does not permit an IP address
                         const auto& server_name = utility::conversions::to_utf8string(m_uri.host());
-                        SSL_set_tlsext_host_name(ssl_stream.native_handle(), const_cast<char*>(server_name.c_str()));
+                        boost::system::error_code ec;
+                        boost::asio::ip::make_address(web::http::details::host_without_brackets(server_name), ec);
+                        if (ec)
+                        {
+                            SSL_set_tlsext_host_name(ssl_stream.native_handle(),
+                                                     const_cast<char*>(server_name.c_str()));
+                        }
                     }
                 }
             });

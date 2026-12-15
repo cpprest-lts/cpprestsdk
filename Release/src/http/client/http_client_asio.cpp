@@ -103,6 +103,8 @@ std::string calc_cn_host(const web::http::uri& baseUri, const web::http::http_he
             result = utility::conversions::to_utf8string(web::http::details::host_without_port(hostHeader->second));
         }
 
+        // Certificate verification matches an IPv6 address against the certificate only without brackets
+        result = web::http::details::host_without_brackets(result);
         utility::details::inplace_tolower(result);
     }
 
@@ -277,8 +279,10 @@ public:
             m_ssl_stream->set_verify_mode(boost::asio::ssl::context::verify_none);
         }
 
-        // Check to set host name for Server Name Indication (SNI)
-        if (config.is_tlsext_sni_enabled())
+        // Check to set host name for Server Name Indication (SNI), which does not permit an IP address
+        boost::system::error_code ec;
+        boost::asio::ip::make_address(m_cn_hostname, ec);
+        if (config.is_tlsext_sni_enabled() && ec)
         {
             SSL_set_tlsext_host_name(m_ssl_stream->native_handle(), &m_cn_hostname[0]);
         }

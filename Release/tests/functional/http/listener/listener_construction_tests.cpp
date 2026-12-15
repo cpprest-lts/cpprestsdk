@@ -656,6 +656,56 @@ XzJTD4slrGSJrcpLt/g/Jqqdjg==
 
         second.close().wait();
     }
+
+#if !defined(_WIN32) && !defined(__cplusplus_winrt) || defined(CPPREST_FORCE_HTTP_CLIENT_ASIO)
+    TEST_FIXTURE(uri_address, create_https_listener_ipv6_address, "Requires", "ipv6")
+    {
+        // A self-signed certificate for localhost, 127.0.0.1 and ::1
+        const char* ip_address_cert = R"(
+-----BEGIN CERTIFICATE-----
+MIIBbTCCAROgAwIBAgIUaLb4zvose4CrchQGQ98UKHhofx0wCgYIKoZIzj0EAwIw
+FDESMBAGA1UEAwwJbG9jYWxob3N0MCAXDTI2MDEwMTAwMDAwMFoYDzIxMjYwMTAx
+MDAwMDAwWjAUMRIwEAYDVQQDDAlsb2NhbGhvc3QwWTATBgcqhkjOPQIBBggqhkjO
+PQMBBwNCAAScZfJOEUYTFloeQyFzUW2UtDUgMp4jY04CuK2dLkFJNaJkQyCdNNAg
+KgZkHNpoROCGInLR6xvU0fYRb7NqPKmjo0EwPzAPBgNVHRMBAf8EBTADAQH/MCwG
+A1UdEQQlMCOCCWxvY2FsaG9zdIcEfwAAAYcQAAAAAAAAAAAAAAAAAAAAATAKBggq
+hkjOPQQDAgNIADBFAiBsJTsXXMUxHfeA0UNVLOpp4o6VMdE7CnOQuZBrzWlrQgIh
+AMcbvm3oHCycu4w1n9HECa4saL4pFhaOf6EFUkUki03u
+-----END CERTIFICATE-----
+        )";
+        const char* ip_address_key = R"(
+-----BEGIN PRIVATE KEY-----
+MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgLMY6pfnD5VKhu1A+
+eo7wFeMNX1xUm0VmKdx4PncomzChRANCAAScZfJOEUYTFloeQyFzUW2UtDUgMp4j
+Y04CuK2dLkFJNaJkQyCdNNAgKgZkHNpoROCGInLR6xvU0fYRb7NqPKmj
+-----END PRIVATE KEY-----
+        )";
+
+        boost::asio::const_buffer cert(ip_address_cert, std::strlen(ip_address_cert));
+        boost::asio::const_buffer key(ip_address_key, std::strlen(ip_address_key));
+
+        const auto uri = web::uri_builder(m_secure_uri).set_host(U("[::1]")).to_uri();
+
+        http_listener_config server_config;
+        server_config.set_ssl_context_callback(
+            [&](boost::asio::ssl::context& ctx)
+            {
+                ctx.use_certificate_chain(cert);
+                ctx.use_private_key(key, boost::asio::ssl::context::pem);
+            });
+        http_listener listener(uri, server_config);
+        listener.support(methods::GET, [](http_request request) { request.reply(status_codes::OK); });
+        listener.open().wait();
+
+        client::http_client_config client_config;
+        client_config.set_ssl_context_callback([&](boost::asio::ssl::context& ctx)
+                                               { ctx.add_certificate_authority(cert); });
+        client::http_client client(uri, client_config);
+        http_asserts::assert_response_equals(client.request(methods::GET).get(), status_codes::OK);
+
+        listener.close().wait();
+    }
+#endif
 #endif
 }
 
