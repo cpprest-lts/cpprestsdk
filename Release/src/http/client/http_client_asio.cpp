@@ -639,6 +639,11 @@ public:
                                                                  shared_from_this(),
                                                                  boost::asio::placeholders::error));
             }
+            else if (ec.value() == boost::system::errc::operation_canceled ||
+                     ec.value() == boost::asio::error::operation_aborted)
+            {
+                m_context->report_error("Request canceled by user.", ec, httpclient_errorcode_context::connect);
+            }
             else if (endpoints == endpoints_end)
             {
                 m_context->report_error(
