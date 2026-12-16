@@ -244,11 +244,14 @@ SUITE(listener_construction_tests)
         for (const auto host : {U("+"), U("*")})
         {
             http_listener listener(web::uri_builder(m_uri).set_host(host).to_uri());
-            listener.support(methods::GET, [](http_request request) { request.reply(status_codes::OK); });
+            listener.support(methods::GET,
+                             [](http_request request) { request.reply(status_codes::OK, request.remote_address()); });
             listener.open().wait();
 
             client::http_client client(web::uri_builder(m_uri).set_host(U("127.0.0.1")).to_uri());
-            http_asserts::assert_response_equals(client.request(methods::GET).get(), status_codes::OK);
+            auto response = client.request(methods::GET).get();
+            http_asserts::assert_response_equals(response, status_codes::OK);
+            VERIFY_ARE_EQUAL(U("127.0.0.1"), response.extract_string().get());
 
             listener.close().wait();
         }
@@ -259,11 +262,14 @@ SUITE(listener_construction_tests)
         for (const auto host : {U("+"), U("*")})
         {
             http_listener listener(web::uri_builder(m_uri).set_host(host).to_uri());
-            listener.support(methods::GET, [](http_request request) { request.reply(status_codes::OK); });
+            listener.support(methods::GET,
+                             [](http_request request) { request.reply(status_codes::OK, request.remote_address()); });
             listener.open().wait();
 
             client::http_client client(web::uri_builder(m_uri).set_host(U("[::1]")).to_uri());
-            http_asserts::assert_response_equals(client.request(methods::GET).get(), status_codes::OK);
+            auto response = client.request(methods::GET).get();
+            http_asserts::assert_response_equals(response, status_codes::OK);
+            VERIFY_ARE_EQUAL(U("::1"), response.extract_string().get());
 
             listener.close().wait();
         }

@@ -799,7 +799,13 @@ will_deref_and_erase_t asio_server_connection::handle_http_line(const boost::sys
         auto endpoint = m_socket->remote_endpoint(socket_ec);
         if (!socket_ec)
         {
-            requestImpl->_set_remote_address(utility::conversions::to_string_t(endpoint.address().to_string()));
+            auto address = endpoint.address();
+            // A dual-stack socket, as for the + and * wildcards, reports an IPv4 client as an IPv4-mapped IPv6 address
+            if (address.is_v6() && address.to_v6().is_v4_mapped())
+            {
+                address = boost::asio::ip::make_address_v4(boost::asio::ip::v4_mapped, address.to_v6());
+            }
+            requestImpl->_set_remote_address(utility::conversions::to_string_t(address.to_string()));
         }
 
         return handle_headers();
