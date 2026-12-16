@@ -28,7 +28,7 @@
 #endif
 #endif
 
-#if !defined(_WIN32)
+#if !defined(_WIN32) || defined(CPPREST_FORCE_HTTP_CLIENT_ASIO)
 #if defined(__clang__)
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Winfinite-recursion"
@@ -679,6 +679,10 @@ SUITE(authentication_tests)
     TEST(auth_no_data, "Requires", "network") { auth_test_impl(false); }
 
     TEST(unsuccessful_auth_with_basic_cred, "Requires", "network") { auth_test_impl(true); }
+
+#endif
+
+#if !defined(_WIN32) || defined(CPPREST_FORCE_HTTP_CLIENT_ASIO)
 
     TEST_FIXTURE(uri_address, set_user_options_asio_http)
     {
