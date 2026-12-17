@@ -145,6 +145,9 @@ public:
     /// </summary>
     /// <param name="ssl_context_callback">The function to configure a ssl context which will setup https
     /// connections.</param>
+    /// <remarks>Listeners on the same host and port share its HTTPS connections, so every connection to the port
+    /// uses the callback of the first listener to open it. The port keeps a copy of that callback until the last
+    /// listener on the port is closed, so anything the callback refers to must remain valid until then.</remarks>
     void set_ssl_context_callback(const std::function<void(boost::asio::ssl::context&)>& ssl_context_callback)
     {
         m_ssl_context_callback = ssl_context_callback;
