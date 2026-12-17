@@ -28,7 +28,7 @@
 #endif
 #endif
 
-#if !defined(_WIN32)
+#if !defined(_WIN32) || defined(CPPREST_FORCE_HTTP_CLIENT_ASIO)
 #if defined(__clang__)
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Winfinite-recursion"
@@ -680,6 +680,10 @@ SUITE(authentication_tests)
 
     TEST(unsuccessful_auth_with_basic_cred, "Requires", "network") { auth_test_impl(true); }
 
+#endif
+
+#if !defined(_WIN32) || defined(CPPREST_FORCE_HTTP_CLIENT_ASIO)
+
     TEST_FIXTURE(uri_address, set_user_options_asio_http)
     {
         test_http_server::scoped_server scoped(m_uri);
@@ -715,6 +719,41 @@ SUITE(authentication_tests)
             // The resulting data must be non-empty (an error about missing access token)
             VERIFY_IS_FALSE(v.empty());
         });
+    }
+
+    TEST_FIXTURE(uri_address, set_user_options_asio_https_proxy)
+    {
+        // The callback gets the TLS stream for an HTTPS URL through a proxy too, and binds the socket under it to a
+        // local port before the client connects it to the proxy. The proxy closes the connection, so the request fails.
+        boost::asio::io_context io_context;
+        boost::asio::ip::tcp::acceptor proxy(
+            io_context, boost::asio::ip::tcp::endpoint(boost::asio::ip::address_v4::loopback(), 0));
+        unsigned short client_port = 0;
+        proxy.async_accept([&](const boost::system::error_code& ec, boost::asio::ip::tcp::socket socket) {
+            if (!ec) client_port = socket.remote_endpoint().port();
+        });
+
+        std::atomic<unsigned short> bound_port(0);
+        http_client_config config;
+        config.set_proxy(
+            web::web_proxy(web::uri_builder(U("http://127.0.0.1")).set_port(proxy.local_endpoint().port()).to_uri()));
+        config.set_nativehandle_options([&](native_handle handle) {
+            auto stream = static_cast<boost::asio::ssl::stream<boost::asio::ip::tcp::socket&>*>(handle);
+            if (!stream->lowest_layer().is_open())
+            {
+                stream->lowest_layer().open(boost::asio::ip::tcp::v4());
+                stream->lowest_layer().bind(
+                    boost::asio::ip::tcp::endpoint(boost::asio::ip::address_v4::loopback(), 0));
+                bound_port = stream->lowest_layer().local_endpoint().port();
+            }
+        });
+        http_client client(web::uri_builder(m_uri).set_scheme(U("https")).to_uri(), config);
+        auto request = client.request(methods::GET);
+        io_context.run_for(std::chrono::seconds(10));
+        VERIFY_THROWS(request.get(), http_exception);
+
+        VERIFY_ARE_NOT_EQUAL(0, bound_port.load());
+        VERIFY_ARE_EQUAL(bound_port.load(), client_port);
     }
 
 #endif

@@ -149,6 +149,7 @@ public:
         : m_socket_lock()
         , m_socket(io_service)
         , m_ssl_stream()
+        , m_ssl_handshake_started(false)
         , m_cn_hostname()
         , m_is_reused(false)
         , m_keep_alive(true)
@@ -282,6 +283,7 @@ public:
             SSL_set_tlsext_host_name(m_ssl_stream->native_handle(), &m_cn_hostname[0]);
         }
 
+        m_ssl_handshake_started = true;
         m_ssl_stream->async_handshake(type, handshake_handler);
     }
 
@@ -289,7 +291,7 @@ public:
     void async_write(ConstBufferSequence& buffer, const Handler& writeHandler)
     {
         std::lock_guard<std::mutex> lock(m_socket_lock);
-        if (m_ssl_stream)
+        if (m_ssl_handshake_started)
         {
             boost::asio::async_write(*m_ssl_stream, buffer, writeHandler);
         }
@@ -303,7 +305,7 @@ public:
     void async_read(MutableBufferSequence& buffer, const CompletionCondition& condition, const Handler& readHandler)
     {
         std::lock_guard<std::mutex> lock(m_socket_lock);
-        if (m_ssl_stream)
+        if (m_ssl_handshake_started)
         {
             boost::asio::async_read(*m_ssl_stream, buffer, condition, readHandler);
         }
@@ -317,7 +319,7 @@ public:
     void async_read_until(boost::asio::streambuf& buffer, const std::string& delim, const Handler& readHandler)
     {
         std::lock_guard<std::mutex> lock(m_socket_lock);
-        if (m_ssl_stream)
+        if (m_ssl_handshake_started)
         {
             boost::asio::async_read_until(*m_ssl_stream, buffer, delim, readHandler);
         }
@@ -343,6 +345,9 @@ private:
     std::mutex m_socket_lock;
     tcp::socket m_socket;
     std::unique_ptr<boost::asio::ssl::stream<tcp::socket&>> m_ssl_stream;
+    // Data goes through the TLS stream only once the handshake has started. Before that, the CONNECT request to a
+    // proxy and its response use the socket.
+    bool m_ssl_handshake_started;
     std::string m_cn_hostname;
 
     bool m_is_reused;
@@ -490,7 +495,7 @@ public:
         {
             // Pool was empty. Create a new connection
             conn = std::make_shared<asio_connection>(crossplat::threadpool::shared_instance().service());
-            if (base_uri().scheme() == U("https") && !this->client_config().proxy().is_specified())
+            if (base_uri().scheme() == U("https"))
             {
                 conn->upgrade_to_ssl(std::move(cn_host), this->client_config().get_ssl_context_callback());
             }
@@ -691,16 +696,6 @@ public:
                     m_context->report_error("Expected a 200 response from proxy, received: " + to_string(status_code),
                                             ec,
                                             httpclient_errorcode_context::readheader);
-                    return;
-                }
-
-                try
-                {
-                    m_context->upgrade_to_ssl();
-                }
-                catch (...)
-                {
-                    m_context->report_exception(std::current_exception());
                     return;
                 }
 
@@ -936,13 +931,6 @@ public:
     }
 
 private:
-    void upgrade_to_ssl()
-    {
-        auto& client = static_cast<asio_client&>(*m_http_client);
-        m_connection->upgrade_to_ssl(calc_cn_host(client.base_uri(), m_request.headers()),
-                                     client.client_config().get_ssl_context_callback());
-    }
-
     std::string generate_basic_auth_header()
     {
         std::string header;
