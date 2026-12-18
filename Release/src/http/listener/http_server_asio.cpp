@@ -525,9 +525,7 @@ void hostport_listener::internal_erase_connection(asio_server_connection* conn)
 
 void hostport_listener::start()
 {
-    // resolve the endpoint address
     auto& service = crossplat::threadpool::shared_instance().service();
-    tcp::resolver resolver(service);
 
     m_acceptor.reset(new tcp::acceptor(service));
     tcp::endpoint endpoint;
@@ -556,6 +554,8 @@ void hostport_listener::start()
     }
     else
     {
+        // resolve the endpoint address
+        tcp::resolver resolver(service);
         endpoint = *(resolver.resolve(m_host, m_port).begin());
         m_acceptor->open(endpoint.protocol());
     }
