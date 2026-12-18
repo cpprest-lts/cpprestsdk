@@ -162,11 +162,10 @@ public:
     {
         m_all_connections_complete.set();
 
-        std::istringstream hostport_in(hostport);
-        hostport_in.imbue(std::locale::classic());
-
-        std::getline(hostport_in, m_host, ':');
-        std::getline(hostport_in, m_port);
+        // An IPv6 address contains colons, so the port follows the last one
+        const auto colon = hostport.rfind(':');
+        m_host = web::http::details::host_without_brackets(hostport.substr(0, colon));
+        m_port = hostport.substr(colon + 1);
     }
 
     ~hostport_listener() { stop(); }
@@ -526,15 +525,40 @@ void hostport_listener::internal_erase_connection(asio_server_connection* conn)
 
 void hostport_listener::start()
 {
-    // resolve the endpoint address
     auto& service = crossplat::threadpool::shared_instance().service();
-    tcp::resolver resolver(service);
-    // #446: boost resolver does not recognize "+" as a host wildchar
-
-    tcp::endpoint endpoint = (("+" == m_host) ? *(resolver.resolve("", m_port).begin()) : *(resolver.resolve(m_host, m_port).begin()));
 
     m_acceptor.reset(new tcp::acceptor(service));
-    m_acceptor->open(endpoint.protocol());
+    tcp::endpoint endpoint;
+    // The http.sys wildcards "+" and "*" differ only in their priority over listeners for a specific host on the
+    // same port, which cannot open alongside a wildcard listener here, so both accept connections to any address.
+    // A dual-stack IPv6 socket accepts IPv4 connections too, where the host supports one.
+    if ("+" == m_host || "*" == m_host)
+    {
+        const auto port = static_cast<unsigned short>(std::stoi(m_port));
+        boost::system::error_code ec;
+        m_acceptor->open(tcp::v6(), ec);
+        if (!ec)
+        {
+            m_acceptor->set_option(v6_only(false), ec);
+        }
+        if (!ec)
+        {
+            endpoint = tcp::endpoint(tcp::v6(), port);
+        }
+        else
+        {
+            m_acceptor->close(ec);
+            m_acceptor->open(tcp::v4());
+            endpoint = tcp::endpoint(tcp::v4(), port);
+        }
+    }
+    else
+    {
+        // resolve the endpoint address
+        tcp::resolver resolver(service);
+        endpoint = *(resolver.resolve(m_host, m_port).begin());
+        m_acceptor->open(endpoint.protocol());
+    }
     m_acceptor->set_option(socket_base::reuse_address(true));
     m_acceptor->bind(endpoint);
     m_acceptor->listen(0 != m_backlog ? m_backlog : socket_base::max_listen_connections);
@@ -775,7 +799,13 @@ will_deref_and_erase_t asio_server_connection::handle_http_line(const boost::sys
         auto endpoint = m_socket->remote_endpoint(socket_ec);
         if (!socket_ec)
         {
-            requestImpl->_set_remote_address(utility::conversions::to_string_t(endpoint.address().to_string()));
+            auto address = endpoint.address();
+            // A dual-stack socket, as for the + and * wildcards, reports an IPv4 client as an IPv4-mapped IPv6 address
+            if (address.is_v6() && address.to_v6().is_v4_mapped())
+            {
+                address = boost::asio::ip::make_address_v4(boost::asio::ip::v4_mapped, address.to_v6());
+            }
+            requestImpl->_set_remote_address(utility::conversions::to_string_t(address.to_string()));
         }
 
         return handle_headers();

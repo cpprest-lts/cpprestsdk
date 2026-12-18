@@ -23,4 +23,12 @@ if(NOT WINDOWS_STORE AND NOT WINDOWS_PHONE)
   endif()
 
   configure_pch(httplistener_test stdafx.h stdafx.cpp)
+
+  if(BUILD_SHARED_LIBS)
+    add_test(NAME httplistener_test_ipv6
+      WORKING_DIRECTORY ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}
+      COMMAND test_runner /ipv6 /select:@Requires=ipv6 $<TARGET_FILE_NAME:httplistener_test>
+    )
+    set_tests_properties(httplistener_test_ipv6 PROPERTIES LABELS ipv6)
+  endif()
 endif()
