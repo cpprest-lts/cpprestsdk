@@ -38,6 +38,11 @@ if(BUILD_SHARED_LIBS)
     COMMAND test_runner /network /select:@Requires=network $<TARGET_FILE_NAME:httpclient_test>
   )
   set_tests_properties(httpclient_test_network PROPERTIES LABELS network)
+  add_test(NAME httpclient_test_localhost_two_addresses
+    WORKING_DIRECTORY ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}
+    COMMAND test_runner /localhost_two_addresses /select:@Requires=localhost_two_addresses $<TARGET_FILE_NAME:httpclient_test>
+  )
+  set_tests_properties(httpclient_test_localhost_two_addresses PROPERTIES LABELS localhost_two_addresses)
 endif()
 if(TEST_LIBRARY_TARGET_TYPE STREQUAL "OBJECT")
   target_include_directories(httpclient_test PRIVATE ../utilities/include)

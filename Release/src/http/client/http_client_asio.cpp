@@ -192,6 +192,26 @@ public:
         m_socket.close(error);
     }
 
+    // A failed connect leaves the socket open, and an open socket cannot connect to the next endpoint.
+    // The native handle options callback can open the socket and set options again, as for the first endpoint.
+    void reset_socket(const http_client_config& config)
+    {
+        std::lock_guard<std::mutex> lock(m_socket_lock);
+        boost::system::error_code error;
+        m_socket.close(error);
+        if (!m_closed)
+        {
+            if (m_ssl_stream)
+            {
+                config.invoke_nativehandle_options(m_ssl_stream.get());
+            }
+            else
+            {
+                config.invoke_nativehandle_options(&m_socket);
+            }
+        }
+    }
+
     boost::system::error_code cancel()
     {
         std::lock_guard<std::mutex> lock(m_socket_lock);
@@ -628,6 +648,11 @@ public:
                                                                  shared_from_this(),
                                                                  boost::asio::placeholders::error));
             }
+            else if (ec.value() == boost::system::errc::operation_canceled ||
+                     ec.value() == boost::asio::error::operation_aborted)
+            {
+                m_context->report_error("Request canceled by user.", ec, httpclient_errorcode_context::connect);
+            }
             else if (endpoints == endpoints_end)
             {
                 m_context->report_error(
@@ -636,11 +661,9 @@ public:
             else
             {
                 m_context->m_timer.reset();
-                //// Replace the connection. This causes old connection object to go out of scope.
-                auto client = std::static_pointer_cast<asio_client>(m_context->m_http_client);
                 try
                 {
-                    m_context->m_connection = client->obtain_connection(m_context->m_request);
+                    m_context->m_connection->reset_socket(m_context->m_http_client->client_config());
                 }
                 catch (...)
                 {
@@ -1015,15 +1038,13 @@ private:
         }
         else
         {
-            // Replace the connection. This causes old connection object to go out of scope.
-            auto client = std::static_pointer_cast<asio_client>(m_http_client);
             try
             {
-                m_connection = client->obtain_connection(m_request);
+                m_connection->reset_socket(m_http_client->client_config());
             }
             catch (...)
             {
-                request_context::report_exception(std::current_exception());
+                report_exception(std::current_exception());
                 return;
             }
 
