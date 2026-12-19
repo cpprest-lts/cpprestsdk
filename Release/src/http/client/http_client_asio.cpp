@@ -103,6 +103,8 @@ std::string calc_cn_host(const web::http::uri& baseUri, const web::http::http_he
             result = utility::conversions::to_utf8string(web::http::details::host_without_port(hostHeader->second));
         }
 
+        // Certificate verification matches an IPv6 address against the certificate only without brackets
+        result = web::http::details::host_without_brackets(result);
         utility::details::inplace_tolower(result);
     }
 
@@ -277,8 +279,10 @@ public:
             m_ssl_stream->set_verify_mode(boost::asio::ssl::context::verify_none);
         }
 
-        // Check to set host name for Server Name Indication (SNI)
-        if (config.is_tlsext_sni_enabled())
+        // Check to set host name for Server Name Indication (SNI), which does not permit an IP address
+        boost::system::error_code ec;
+        boost::asio::ip::make_address(m_cn_hostname, ec);
+        if (config.is_tlsext_sni_enabled() && ec)
         {
             SSL_set_tlsext_host_name(m_ssl_stream->native_handle(), &m_cn_hostname[0]);
         }
@@ -561,7 +565,7 @@ public:
             auto proxy = m_context->m_http_client->client_config().proxy();
             auto proxy_uri = proxy.address();
 
-            utility::string_t proxy_host = proxy_uri.host();
+            utility::string_t proxy_host = web::http::details::host_without_brackets(proxy_uri.host());
             int proxy_port = proxy_uri.port() == -1 ? 8080 : proxy_uri.port();
 
             const auto& base_uri = m_context->m_http_client->base_uri();
@@ -875,7 +879,8 @@ public:
                 // call to resolve first, leading eventually to request write.
 
                 // For normal http proxies, we want to connect directly to the proxy server. It will relay our request.
-                auto tcp_host = proxy_type == http_proxy_type::http ? proxy_host : host;
+                auto tcp_host =
+                    web::http::details::host_without_brackets(proxy_type == http_proxy_type::http ? proxy_host : host);
                 auto tcp_port = proxy_type == http_proxy_type::http ? proxy_port : port;
 
                 ctx->m_resolver.async_resolve(tcp_host, to_string(tcp_port),

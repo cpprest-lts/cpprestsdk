@@ -108,6 +108,17 @@ inline utility::string_t host_without_port(const utility::string_t& host)
     return host.substr(0, host.find(_XPLATSTR(':')));
 }
 
+// Removes the brackets around an IPv6 address, which uri::host() keeps but a resolver does not accept
+template<class Char>
+std::basic_string<Char> host_without_brackets(const std::basic_string<Char>& host)
+{
+    if (host.size() > 1 && host.front() == Char('[') && host.back() == Char(']'))
+    {
+        return host.substr(1, host.size() - 2);
+    }
+    return host;
+}
+
 } // namespace details
 } // namespace http
 } // namespace web

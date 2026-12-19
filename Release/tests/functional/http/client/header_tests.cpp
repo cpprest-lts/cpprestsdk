@@ -444,6 +444,18 @@ SUITE(outside_tests)
         VERIFY_ARE_EQUAL(U("[2001:db8::1]"), host_without_port(U("[2001:db8::1]:8443")));
         VERIFY_ARE_EQUAL(U(""), host_without_port(U("")));
     }
+
+    TEST(host_without_brackets)
+    {
+        const auto host_without_brackets = web::http::details::host_without_brackets<utility::char_t>;
+        VERIFY_ARE_EQUAL(U("::1"), host_without_brackets(U("[::1]")));
+        VERIFY_ARE_EQUAL(U("example.com"), host_without_brackets(U("example.com")));
+        VERIFY_ARE_EQUAL(U("192.0.2.1"), host_without_brackets(U("192.0.2.1")));
+        VERIFY_ARE_EQUAL(U("[::1"), host_without_brackets(U("[::1")));
+        VERIFY_ARE_EQUAL(U(""), host_without_brackets(U("[]")));
+        VERIFY_ARE_EQUAL(U("["), host_without_brackets(U("[")));
+        VERIFY_ARE_EQUAL(U(""), host_without_brackets(U("")));
+    }
 } // SUITE(header_tests)
 
 } // namespace client
