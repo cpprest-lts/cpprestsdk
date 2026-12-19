@@ -226,6 +226,7 @@ SUITE(listener_construction_tests)
         listener.close().wait();
     }
 
+#if !defined(_WIN32) || defined(CPPREST_FORCE_HTTP_LISTENER_ASIO)
     TEST_FIXTURE(uri_address, create_listener_ipv6_any_address, "Requires", "ipv6")
     {
         http_listener listener(web::uri_builder(m_uri).set_host(U("[::]")).to_uri());
@@ -238,7 +239,6 @@ SUITE(listener_construction_tests)
         listener.close().wait();
     }
 
-#if !defined(_WIN32) || defined(CPPREST_FORCE_HTTP_LISTENER_ASIO)
     TEST_FIXTURE(uri_address, create_listener_wildcard_host)
     {
         for (const auto host : {U("+"), U("*")})
